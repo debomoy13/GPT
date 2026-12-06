@@ -33,5 +33,7 @@ class AttentionLayer:
         )
 
         #weighted sum of values
+        output=softmaxed_scores@V
+        output=x+output #residual layer 
 
-        return softmaxed_scores@V
+        return output
