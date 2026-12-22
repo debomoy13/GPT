@@ -19,3 +19,36 @@ class LayerNorm:
         output = self.gamma * normalized + self.beta
 
         return output
+
+    def backward(self, grad):
+
+        # 1. Gradient w.r.t gamma
+        self.grad_gamma = np.sum(
+            grad * self.normalized,
+            axis=0
+        )
+
+        # 2. Gradient w.r.t beta
+        self.grad_beta = np.sum(
+            grad,
+            axis=0
+        )
+
+        # 3. Gradient w.r.t normalized input
+        d_normalized = grad * self.gamma
+
+        # 4. Gradient w.r.t input
+        N = self.x.shape[-1]
+
+        dx = (1.0 / N) * (1.0 / self.std) * (
+            N * d_normalized
+            - np.sum(
+                d_normalized, axis=-1, keepdims=True
+            )
+            - self.normalized * np.sum(
+                d_normalized * self.normalized,
+                axis=-1, keepdims=True
+            )
+        )
+
+        return dx        

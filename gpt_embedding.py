@@ -13,3 +13,10 @@ class GPTEmbedding:
         )
 
         return token_vectors + position_vectors
+    def backward(self, grad):
+
+        self.token_embedding.backward(grad)
+
+        self.position_embedding.backward(grad)
+
+        return None

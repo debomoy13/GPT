@@ -11,3 +11,9 @@ class PositionalEmbedding:
     def forward(self, seq_len):
 
         return self.embeddings[:seq_len]
+    
+    def backward(self, grad):
+        self.grad_embeddings.fill(0)
+        self.grad_embeddings[:self.seq_len] = grad
+
+        return None

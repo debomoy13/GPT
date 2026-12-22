@@ -66,3 +66,82 @@ class MultiHeadAttention:
         output= output+x
 
         return output
+    def backward(self, grad):
+
+        seq_len = self.x.shape[0]
+
+        # 1. Output projection backward
+        self.grad_Wo = self.concatenated.T @ grad
+
+        d_concatenated = grad @ self.Wo.T
+
+        # 2. Split concatenated gradient into heads
+        d_context = (
+            d_concatenated
+            .reshape(seq_len, self.num_heads, self.head_dim)
+            .transpose(1, 0, 2)
+        )
+
+        # 3. Context = Attention_weights @ V
+        d_attention_weights = (
+            d_context @ self.V_heads.transpose(0, 2, 1)
+        )
+
+        d_V_heads = (
+            self.attention_weights.transpose(0, 2, 1)
+            @ d_context
+        )
+
+        # 4. Softmax backward
+        d_masked_scores = self.softmax_backward(
+            d_attention_weights,
+            self.attention_weights
+        )
+
+        # Masked positions cannot receive gradients
+        d_scores = np.where(
+            self.mask,
+            0.0,
+            d_masked_scores
+        )
+
+        # 5. Scaled dot-product backward
+        scale = np.sqrt(self.head_dim)
+
+        d_Q_heads = (
+            d_scores @ self.K_heads
+        ) / scale
+
+        d_K_heads = (
+            d_scores.transpose(0, 2, 1) @ self.Q_heads
+        ) / scale
+
+        # 6. Merge head gradients
+        d_Q = (
+            d_Q_heads.transpose(1, 0, 2)
+            .reshape(seq_len, self.dim)
+        )
+
+        d_K = (
+            d_K_heads.transpose(1, 0, 2)
+            .reshape(seq_len, self.dim)
+        )
+
+        d_V = (
+            d_V_heads.transpose(1, 0, 2)
+            .reshape(seq_len, self.dim)
+        )
+
+        # 7. Q, K, V linear projections backward
+        self.grad_Wq = self.x.T @ d_Q
+        self.grad_Wk = self.x.T @ d_K
+        self.grad_Wv = self.x.T @ d_V
+
+        dx_q = d_Q @ self.Wq.T
+        dx_k = d_K @ self.Wk.T
+        dx_v = d_V @ self.Wv.T
+
+        # All three projections originate from x
+        dx = dx_q + dx_k + dx_v
+
+        return dx

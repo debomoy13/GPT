@@ -23,3 +23,13 @@ class TransformerBlock:
         x = x + ffn_output #residual connection
 
         return x
+    
+    def backward(self, grad):
+        d_ffn = self.ffn.backward(grad)
+        d_ln2 = self.ln2.backward(d_ffn)
+        grad = grad + d_ln2
+        d_mha = self.mha.backward(grad)
+        d_ln1 = self.ln1.backward(d_mha)
+        grad = grad + d_ln1
+
+        return grad

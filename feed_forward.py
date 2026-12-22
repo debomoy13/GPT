@@ -27,3 +27,18 @@ class FeedForward:
         output = activated @ self.W2 + self.b2
 
         return output
+
+    def backward(self, grad):
+        # Second linear layer
+        self.grad_W2 = self.activated.T @ grad
+        self.grad_b2 = np.sum(grad, axis=0)
+        d_activated = grad @ self.W2.T
+        # GELU backward
+        d_hidden = (
+            d_activated * self.gelu_backward(self.hidden)
+        )
+        # First linear layer
+        self.grad_W1 = self.x.T @ d_hidden
+        self.grad_b1 = np.sum(d_hidden, axis=0)
+        dx = d_hidden @ self.W1.T
+        return dx
