@@ -10,14 +10,25 @@ from model.training import Adam, train, save_checkpoint
 from model.softmax import Softmax
 
 
-def generate(model, start_tokens, max_new_tokens, max_seq_len):
+def generate(model, start_tokens, max_new_tokens, max_seq_len, temperature=0.8, top_k=20):
     tokens = list(start_tokens)
     softmax = Softmax()
     for _ in range(max_new_tokens):
         context = np.array(tokens[-max_seq_len:], dtype=np.int32)
-        logits = model.forward(context)
-        probs = softmax.forward(logits[-1])
-        next_token = int(np.argmax(probs))
+        logits = model.forward(context)[-1]
+        if temperature <= 0:
+            next_token = int(np.argmax(logits))
+        else:
+            scaled_logits = logits / temperature
+            if top_k is not None and 0 < top_k < len(scaled_logits):
+                top_indices = np.argpartition(scaled_logits, -top_k)[-top_k:]
+                probs = softmax.forward(scaled_logits[top_indices])
+                probs = probs / np.sum(probs)
+                next_token = int(np.random.choice(top_indices, p=probs))
+            else:
+                probs = softmax.forward(scaled_logits)
+                probs = probs / np.sum(probs)
+                next_token = int(np.random.choice(len(probs), p=probs))
         tokens.append(next_token)
     return tokens
 
@@ -30,7 +41,7 @@ def main():
     num_heads = 4
     num_layers = 2
     max_seq_len = 64
-    epochs = 10
+    epochs = 20
     learning_rate = 1e-3
 
     data, stoi, itos, encode, decode = load_dataset(max_chars=max_chars)
