@@ -1,5 +1,5 @@
-from model import GPT
 import numpy as np
+
 
 class Softmax:
 

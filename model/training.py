@@ -4,18 +4,19 @@ import numpy as np
 class CrossEntropyLoss:
 
     def forward(self, logits, targets):
-        shifted = logits - np.max(logits, axis=1, keepdims=True)
+        shifted = logits - np.max(logits, axis=-1, keepdims=True)
         exp_values = np.exp(shifted)
-        self.probs = exp_values / np.sum(exp_values, axis=1, keepdims=True)
-        self.targets = targets
-        self.seq_len = len(targets)
-        correct_probs = self.probs[np.arange(self.seq_len), targets]
-        loss = -np.mean(np.log(correct_probs + 1e-12)) #sparse softmax cross entropy loss
+        sum_exp = np.sum(exp_values, axis=-1, keepdims=True)
+        self.probs = exp_values / sum_exp
+        log_probs = shifted - np.log(sum_exp)
+        self.targets = np.asarray(targets, dtype=np.int64)
+        self.seq_len = len(self.targets)
+        loss = -np.mean(log_probs[np.arange(self.seq_len), self.targets]) #sparse softmax cross entropy loss
         return loss
 
     def backward(self):
         grad = self.probs.copy()
-        grad[np.arange(self.seq_len), self.targets] -= 1
+        grad[np.arange(self.seq_len), self.targets] -= 1.0
         grad /= self.seq_len
         return grad
 
@@ -90,23 +91,28 @@ class Adam:
 # 3. TRAINING FUNCTION
 # ==========================================
 
-def train(model, data, epochs, optimizer):
+def train(model, data, epochs, optimizer, block_size=None):
 
     criterion = CrossEntropyLoss()
+    max_seq_len = model.embedding.position_embedding.embeddings.shape[0]
+    seq_len = max_seq_len if block_size is None else min(block_size, max_seq_len)
 
     for epoch in range(epochs):
 
-        total_loss = 0
+        total_loss = 0.0
         steps = 0
 
-        # Next-token prediction
-        for i in range(len(data) - 1):
+        # Next-token prediction over fixed-length context windows
+        for i in range(0, len(data) - 1, seq_len):
 
             # Input tokens
-            x = data[:i+1]
+            x = data[i:i+seq_len]
 
             # Expected next tokens
-            targets = data[1:i+2]
+            targets = data[i+1:i+1+len(x)]
+
+            if len(x) == 0 or len(targets) != len(x):
+                continue
 
             # Forward pass
             logits = model.forward(x)
